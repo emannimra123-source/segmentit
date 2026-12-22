@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SegmentIt</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: #f4f6f8; color: #1d2733; }
+  header { background: #12395b; color: white; padding: 18px 24px; }
+  header a { color: white; text-decoration: none; font-size: 24px; font-weight: 700; }
+  main { max-width: 960px; margin: 24px auto; padding: 0 16px; }
+  section { background: white; border: 1px solid #d9e0e7; border-radius: 8px; padding: 20px; margin-bottom: 20px; }
+  h2 { margin: 0 0 12px; font-size: 19px; }
+  label { margin-right: 16px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 16px; }
+  legend { font-weight: 600; padding: 0; }
+  input[type=number] { width: 70px; }
+  input, select { font: inherit; padding: 4px 6px; }
+  button, .button { font: inherit; font-weight: 600; background: #12395b; color: white; border: 1px solid #12395b;
+    border-radius: 6px; padding: 8px 16px; cursor: pointer; text-decoration: none; display: inline-block; }
+  button.second { background: white; color: #12395b; }
+  button:disabled { opacity: .5; }
+  .error { background: #fdecea; border-color: #e3a29b; color: #8a1f11; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 16px 0; }
+  .card { border: 1px solid #d9e0e7; border-top: 6px solid; border-radius: 6px; padding: 12px; }
+  .card strong { font-size: 22px; }
+  .card table { width: 100%; font-size: 14px; }
+  .card td:last-child { text-align: right; }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<header><a href="{{ url_for('home') }}">SegmentIt</a><div>Customer segmentation with parallel K-means</div></header>
+<main>
+
+{% if error %}<section class="error" role="alert">{{ error }}</section>{% endif %}
+
+<section>
+  <h2>1. Upload customer data</h2>
+  <form action="{{ url_for('upload') }}" method="post" enctype="multipart/form-data">
+    <input type="file" name="file" accept=".csv" aria-label="CSV file" required>
+    <button>Upload</button>
+  </form>
+</section>
+
+{% if job %}
+<section>
+  <h2>2. Settings</h2>
+  <p>{{ "{:,}".format(rows) }} rows loaded.</p>
+  <form method="post" action="{{ url_for('run_job', job=job) }}">
+    <fieldset>
+      <legend>Features</legend>
+      {% for c in columns %}
+      <label><input type="checkbox" name="features" value="{{ c }}" {{ "checked" if c in chosen }}> {{ c }}</label>
+      {% endfor %}
+    </fieldset>
+    <fieldset>
+      <label>Groups (k) <input type="number" name="k" min="1" max="10" value="{{ form.k }}"></label>
+      <label>Processes <input type="number" name="procs" min="1" max="8" value="{{ form.procs }}"></label>
+      <label>Threads <input type="number" name="threads" min="1" max="8" value="{{ form.threads }}"></label>
+    </fieldset>
+    <fieldset>
+      {% for axis, n in [("x", 0), ("y", 1)] %}
+      <label>Chart {{ axis }} axis
+        <select name="{{ axis }}">
+          {% for c in columns %}
+          <option {{ "selected" if c == (form[axis] or (chosen[n] if chosen|length > n else "")) }}>{{ c }}</option>
+          {% endfor %}
+        </select></label>
+      {% endfor %}
+    </fieldset>
+    <button name="action" value="run">Run clustering</button>
+    <button name="action" value="elbow" class="second">Help me choose k</button>
+    <span id="wait" role="status"></span>
+  </form>
+</section>
+{% endif %}
+
+{% if elbow %}
+<section>
+  <h2>Elbow chart</h2>
+  <p>Pick the k where the line bends and becomes flatter.{% if rows > 20000 %} Based on a sample of 20,000 rows.{% endif %}</p>
+  <img src="{{ url_for('job_file', job=job, name='elbow.png', v=elbow) }}" alt="Line chart of error for each k">
+</section>
+{% endif %}
+
+{% if cards %}
+<section>
+  <h2>3. Results</h2>
+  <p>Engine time {{ stats.Time }} s, {{ stats.Iterations }} iterations, error {{ stats.Error }},
+     {{ procs }} process(es) × {{ threads }} thread(s).
+     {% if dropped %}<br>{{ dropped }} row(s) with missing values were skipped.{% endif %}</p>
+  <div class="cards">
+    {% for c in cards %}
+    <div class="card" style="border-top-color: {{ c.color }}">
+      Group {{ c.id }}<br><strong>{{ "{:,}".format(c.size) }}</strong> ({{ "%.1f"|format(c.percent) }}%)
+      <table>{% for name, mean in c.means %}<tr><td>Avg {{ name }}</td><td>{{ "%.2f"|format(mean) }}</td></tr>{% endfor %}</table>
+    </div>
+    {% endfor %}
+  </div>
+  <img src="{{ url_for('job_file', job=job, name='scatter.png', v=version) }}" alt="Scatter plot of customer groups">
+  {% if rows > 5000 %}<p>The chart shows a sample of 5,000 customers.</p>{% endif %}
+  <p><a class="button" href="{{ url_for('job_file', job=job, name='result.csv') }}">Download labelled CSV</a></p>
+</section>
+{% endif %}
+
+</main>
+<script>
+  // Kaam ke dauran message dikhana
+  document.querySelectorAll("form").forEach(f => f.addEventListener("submit", () => {
+    const w = document.getElementById("wait");
+    if (w) w.textContent = "Working, please wait...";
+  }));
+</script>
+</body>
+</html>
