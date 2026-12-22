@@ -1,0 +1,6 @@
+engine/serial
+engine/omp
+engine/kmeans
+data/big.csv
+data/s.csv
+data/o.csv
